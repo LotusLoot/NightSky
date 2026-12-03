@@ -31,7 +31,7 @@ h2{font:700 20px/1.2 'Gowun Batang',serif;margin:4px 0 12px}
 .qo button{min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;padding:6px 8px}
 .qo button.ok{border-color:#8fe0b0;color:#8fe0b0}.qo button.no{border-color:#ff9a8a;color:#ff9a8a;opacity:.8}
 .acct{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
-.acct p{margin:0 0 10px}.acctRow{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+.acct p{margin:0 0 10px}.acctRow{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}.acctRow[hidden],.acct button[hidden]{display:none}
 .nk{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:4px;flex:1 1 140px}
 .nk input{height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:16px 'Gowun Dodum',sans-serif;padding:0 12px}
 .rtabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:10px}
@@ -381,7 +381,7 @@ b.onclick=()=>{if(l>=u.max)return;if(S.dust<cost(l)){b.textContent='별가루 �
 $('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;sfx.tab();document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+b.dataset.v));if(b.dataset.v==='obs')size();if(b.dataset.v==='rank')loadRank()});
 
 const CFG=window.FIREBASE_CONFIG,ONLINE=!!(CFG&&CFG.apiKey&&CFG.databaseURL);
-let me=null,firstMap={},rankKey='dex',pushT=0,fbReady=null,prof={};
+let anonErr=null,me=null,firstMap={},rankKey='dex',pushT=0,fbReady=null,prof={};
 function weekId(){return Math.floor((Date.now()+9*3600e3-4*86400e3)/604800000)}
 const isGoogle=u=>!!(u&&!u.isAnonymous&&u.providerData&&u.providerData.some(p=>p&&p.providerId==='google.com'));
 const stats=()=>{const ids=Object.keys(S.dex).filter(k=>BYID[k]);return{dex:ids.length,first:(S.firsts||[]).length,score:ids.reduce((a,k)=>a+RAR[BYID[k].rar].m,0),wk:S.wk&&S.wk.id===weekId()?S.wk.n:0,wkId:weekId()}};
@@ -393,14 +393,13 @@ $('nick').addEventListener('change',()=>{nick=cleanNick($('nick').value);$('nick
 const db=()=>firebase.database(),uRef=()=>db().ref('nightsky/users/'+me.uid);
 function fbInit(){if(fbReady)return fbReady;fbReady=(async()=>{const V='10.12.2';if(!window.firebase||!firebase.database)for(const m of['app','auth','database'])await loadScript(`https://www.gstatic.com/firebasejs/${V}/firebase-${m}-compat.js`);
 if(!firebase.apps.length)firebase.initializeApp(CFG);const auth=firebase.auth();try{await auth.getRedirectResult()}catch(e){console.warn('redirect',e)}
-await new Promise(res=>{let done=false;auth.onAuthStateChanged(u=>{if(u){onUser(u);if(!done){done=true;res()}}else auth.signInAnonymously().catch(()=>{if(!done){done=true;res()}})})});
-if(!auth.currentUser)throw new Error('no user');db().ref('nightsky/first').on('value',sn=>{firstMap=sn.val()||{};renderDex()});return auth.currentUser})();
-fbReady.catch(e=>{console.warn('firebase',e);$('acctT').textContent='온라인 서버에 연결하지 못했어요. 혼자 관측은 그대로 할 수 있어요.';$('acctRow').hidden=true});return fbReady}
+let listening=false;await new Promise(res=>{let done=false;const fin=()=>{if(!done){done=true;res()}};auth.onAuthStateChanged(u=>{if(u){onUser(u);if(!listening){listening=true;db().ref('nightsky/first').on('value',sn=>{firstMap=sn.val()||{};renderDex()},e=>console.warn('first read',e))}fin()}else auth.signInAnonymously().catch(e=>{console.warn('anon',e);anonErr=e&&e.code||'unknown';renderAcct();fin()})});setTimeout(fin,8000)});return auth.currentUser})();
+fbReady.catch(e=>{console.warn('firebase',e);$('acctT').textContent=`온라인 서버에 연결하지 못했어요 (${e&&e.message||e}). 혼자 관측은 그대로 할 수 있어요.`});return fbReady}
 function onUser(u){const changed=!me||u.uid!==me.uid;me=u;if(changed){uRef().once('value').then(sn=>{if(me!==u)return;prof=sn.val()||{};if(typeof prof.n==='string'&&prof.n){nick=prof.n.slice(0,10);$('nick').value=nick;try{localStorage.setItem('nightsky-nick',nick)}catch(e){}}
 let R=null;try{R=prof.s?JSON.parse(prof.s):null}catch(e){}
 if(R&&R.lv&&(R.t||0)>(S.t||0)&&!sess){const keep={mute:S.mute,bgmOff:S.bgmOff};S=Object.assign({dust:0,lv:{cd:0,shots:0,zoom:0,lens:0},dex:{},until:0,total:0,cdId:0,quizAt:-1,t:0,firsts:[],wk:{id:0,n:0}},R,keep);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}syncSliders();renderDust();renderDex();renderGear();toast('기록을 불러왔어','다른 기기에서 하던 관측을 이어서 해')}
 else pushRemote(true);renderAcct();if($('v-rank').classList.contains('on'))loadRank()}).catch(e=>{console.warn(e);renderAcct()})}renderAcct()}
-function renderAcct(){if(!ONLINE)return;const g=isGoogle(me);$('acctRow').hidden=false;$('acctT').textContent=g?`구글 로그인됨 · ${nick} · 랭킹에 올라가고 있어요`:'구글로 로그인하면 닉네임으로 랭킹에 올라가고, 다른 기기에서도 이어서 할 수 있어요';$('gLogin').hidden=g;$('gLogout').hidden=!g}
+function renderAcct(){if(!ONLINE)return;const g=isGoogle(me);$('acctRow').hidden=false;if(!me&&anonErr){$('acctT').textContent=`익명 로그인이 꺼져 있어요 (${anonErr}). 구글 로그인은 할 수 있어요.`;$('gLogin').hidden=false;$('gLogout').hidden=true;return}$('acctT').textContent=g?`구글 로그인됨 · ${nick} · 랭킹에 올라가고 있어요`:'구글로 로그인하면 닉네임으로 랭킹에 올라가고, 다른 기기에서도 이어서 할 수 있어요';$('gLogin').hidden=g;$('gLogout').hidden=!g}
 function pushRemote(now){if(!ONLINE||!me)return;clearTimeout(pushT);pushT=setTimeout(()=>{if(!me)return;uRef().set(Object.assign({n:nick,g:isGoogle(me),s:JSON.stringify(S),at:Date.now()},stats())).catch(e=>console.warn('save',e))},now?50:2500)}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pushRemote(true)});
 async function googleLogin(){const auth=firebase.auth(),u=auth.currentUser,prov=new firebase.auth.GoogleAuthProvider();$('acctT').textContent='구글 로그인 창을 여는 중…';
@@ -408,9 +407,9 @@ try{if(u&&u.isAnonymous)await u.linkWithPopup(prov);else await auth.signInWithPo
 catch(e){const c=e&&e.code;
 if(c==='auth/credential-already-in-use'||c==='auth/email-already-in-use'){const cred=e.credential||(firebase.auth.GoogleAuthProvider.credentialFromError&&firebase.auth.GoogleAuthProvider.credentialFromError(e));if(cred){try{await auth.signInWithCredential(cred)}catch(e2){console.warn(e2)}}}
 else if(c==='auth/popup-blocked'||c==='auth/operation-not-supported-in-this-environment'){try{if(u&&u.isAnonymous)await u.linkWithRedirect(prov);else await auth.signInWithRedirect(prov);return}catch(e3){console.warn(e3)}}
-else if(c!=='auth/popup-closed-by-user'&&c!=='auth/cancelled-popup-request'){console.warn(e);renderAcct();$('acctT').textContent='로그인하지 못했어요. Firebase에서 구글 로그인이 켜져 있는지 확인해 주세요.';return}}
+else if(c!=='auth/popup-closed-by-user'&&c!=='auth/cancelled-popup-request'){console.warn(e);renderAcct();const why={'auth/unauthorized-domain':'이 주소가 Firebase 승인된 도메인에 없어요. lotusloot.github.io를 추가해 주세요.','auth/operation-not-allowed':'Firebase에서 Google 로그인이 꺼져 있어요.','auth/admin-restricted-operation':'Firebase에서 로그인 방식이 꺼져 있어요.','auth/network-request-failed':'인터넷 연결을 확인해 주세요.','auth/internal-error':'Firebase 설정을 확인해 주세요.'}[c]||'';$('acctT').textContent=`로그인하지 못했어요 (${c||e&&e.message}). ${why}`;return}else{renderAcct();return}}
 const cu=auth.currentUser;if(cu){await cu.reload().catch(()=>{});onUser(auth.currentUser);pushRemote(true)}renderAcct();if($('v-rank').classList.contains('on'))setTimeout(loadRank,600)}
-$('gLogin').onclick=()=>{fbInit().then(googleLogin).catch(()=>{})};
+$('gLogin').onclick=()=>{fbInit().then(googleLogin).catch(e=>{$('acctT').textContent=`로그인 준비 중 문제가 생겼어요 (${e&&e.message||e})`})};
 $('gLogout').onclick=()=>{pushRemote(true);setTimeout(()=>firebase.auth().signOut().catch(()=>{}),300)};
 function tryFirst(o,rw){if(!ONLINE||!me||firstMap[o.id])return;const mine={uid:me.uid,n:nick,at:Date.now()};
 db().ref('nightsky/first/'+o.id).transaction(cur=>cur?undefined:mine).then(r=>{if(!r||!r.committed)return;const bonus=200*RAR[o.rar].m-rw;S.firsts=S.firsts||[];if(!S.firsts.includes(o.id))S.firsts.push(o.id);S.dust+=bonus;firstMap[o.id]=mine;save();renderDust();renderGear();
