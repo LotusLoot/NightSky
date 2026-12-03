@@ -1,0 +1,37 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "nightsky": {
+      "users": {
+        ".read": "auth != null",
+        ".indexOn": ["dex", "first", "score", "wk"],
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "newData.hasChildren(['n', 'g', 's', 'dex', 'first', 'score', 'wk', 'wkId', 'at'])",
+          "n": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 10" },
+          "g": { ".validate": "newData.isBoolean()" },
+          "s": { ".validate": "newData.isString() && newData.val().length <= 40000" },
+          "dex": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 500" },
+          "first": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 500" },
+          "score": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 20000" },
+          "wk": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+          "wkId": { ".validate": "newData.isNumber()" },
+          "at": { ".validate": "newData.isNumber()" },
+          "$other": { ".validate": false }
+        }
+      },
+      "first": {
+        ".read": "auth != null",
+        "$obj": {
+          ".write": "auth != null && !data.exists()",
+          ".validate": "$obj.matches(/^[a-z]{2,16}$/) && newData.hasChildren(['uid', 'n', 'at']) && newData.child('uid').val() === auth.uid && newData.child('n').isString() && newData.child('n').val().length >= 1 && newData.child('n').val().length <= 10 && newData.child('at').isNumber()",
+          "uid": { ".validate": true },
+          "n": { ".validate": true },
+          "at": { ".validate": true },
+          "$other": { ".validate": false }
+        }
+      }
+    }
+  }
+}
